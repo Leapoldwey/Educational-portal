@@ -1,0 +1,5 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/utils/0001-extensions.sql
+  - include:
+      file: db/changelog/centralAudits/0001-create-credential-audit.sql

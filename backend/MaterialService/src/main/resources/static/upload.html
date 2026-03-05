@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"/><title>Upload Material (Attachment workflow)</title>
+    <style>
+        /* стили как раньше */
+        body{font-family:Arial;padding:20px;max-width:900px}
+        label{display:block;margin-top:8px}
+        input[type="text"],textarea,select{width:100%;padding:6px;box-sizing:border-box}
+        .progress{height:12px;background:#eee;width:100%;border-radius:6px;overflow:hidden;margin-top:6px}
+        .bar{height:100%;width:0;background:#4caf50}
+        .item{border:1px solid #ddd;padding:8px;margin:8px 0;border-radius:6px}
+        .small{font-size:12px;color:#666}
+        button{padding:8px 12px;margin-top:8px}
+        .muted{color:#777;font-size:13px}
+    </style>
+</head>
+<body>
+<h2>Создать материал (через Attachment)</h2>
+
+<label>JWT (вставьте сюда токен для разработки)
+    <input id="jwtInput" type="text" placeholder="Bearer token (без слова Bearer)"/>
+    <div class="small">Токен сохраняется в sessionStorage (dev only).</div>
+</label>
+
+<label>Title <input id="title" type="text" maxlength="512" /></label>
+<label>Description <textarea id="description" rows="4" maxlength="4096"></textarea></label>
+<label>Visibility
+    <select id="visibility"><option value="PRIVATE">PRIVATE</option><option value="PUBLIC">PUBLIC</option></select>
+</label>
+<label>Metadata (JSON) <input id="metadata" type="text" placeholder='{"subject":"math"}' /></label>
+<label>File <input id="fileInput" type="file" /></label>
+
+<div style="display:flex;gap:8px;align-items:center">
+    <button id="btnUpload">Upload (init → upload → complete)</button>
+    <button id="btnCreate" disabled>Create Material</button>
+</div>
+
+<label>Material ID (UUID):</label>
+<input id="materialId" placeholder="UUID материала"/>
+
+<div class="row">
+    <button id="btnOpen" >Open (redirect -> presigned URL)</button>
+    <button id="btnGetUrl" >Get URL (show)</button>
+</div>
+
+<div class="muted">После complete кнопка Create Material активируется автоматически.</div>
+<hr/>
+<div id="status"></div>
+<div id="items"></div>
+
+<script>
+    const API_BASE = "http://localhost:8086/api/v1/materials";
+    const ATTACHMENTS_INIT = API_BASE + "/attachments/init";
+    const ATTACHMENTS_COMPLETE = API_BASE + "/attachments/complete";
+    const MATERIALS_CREATE = API_BASE;
+    const materialIdEl = document.getElementById('materialId');
+    const jwtInput = document.getElementById('jwtInput');
+    const fileInput = document.getElementById('fileInput');
+    const btnUpload = document.getElementById('btnUpload');
+    const btnCreate = document.getElementById('btnCreate');
+    const statusEl = document.getElementById('status');
+    const itemsEl = document.getElementById('items');
+    const titleEl = document.getElementById('title');
+    const descEl = document.getElementById('description');
+    const visibilityEl = document.getElementById('visibility');
+    const metadataEl = document.getElementById('metadata');
+
+    let currentAttachment = null;
+
+    function setStatus(msg, isError){ statusEl.textContent = msg; statusEl.style.color = isError ? 'crimson' : 'black'; }
+
+    function getJwt(){
+        const v = jwtInput.value.trim() || sessionStorage.getItem('dev_jwt');
+        if(v) sessionStorage.setItem('dev_jwt', v);
+        return v;
+    }
+
+    (function initJwtField(){ const v = sessionStorage.getItem('dev_jwt'); if(v) jwtInput.value = v; })();
+
+    function parseMetadata(str){ if(!str) return {}; try { return JSON.parse(str);} catch(e){return null;} }
+
+    function uploadFileToUrl(uploadUrl, file, onProgress){
+        return new Promise((resolve,reject)=>{
+            const xhr=new XMLHttpRequest();
+            xhr.open('PUT', uploadUrl, true);
+            if(file.type) xhr.setRequestHeader('Content-Type', file.type);
+            xhr.upload.onprogress = function(e){ if(e.lengthComputable && onProgress) onProgress(Math.round((e.loaded/e.total)*100)); };
+            xhr.onload = function(){ if(xhr.status>=200 && xhr.status<300) resolve(); else reject(new Error('Upload failed: '+xhr.status+' '+xhr.responseText)); };
+            xhr.onerror = () => reject(new Error('Network error'));
+            xhr.send(file);
+        });
+    }
+
+    async function openMaterial(materialId) {
+        const jwt = getJwt();
+
+        const resp = await fetch(`${API_BASE}/${materialId}/url`, {
+            headers: {
+                "Authorization": "Bearer " + jwt,
+                "X-Actor-Type": "STUDENT"
+            }
+        });
+
+        const { url } = await resp.json();
+        window.open(url, "_blank");
+    }
+
+    btnUpload.addEventListener('click', async ()=>{
+        const jwt = getJwt();
+        if(!jwt){ setStatus('Введите JWT в поле сверху', true); return; }
+        const file = fileInput.files[0];
+        if(!file){ setStatus('Выберите файл', true); return; }
+        const meta = parseMetadata(metadataEl.value.trim()); if(meta===null){ setStatus('metadata - некорректный JSON', true); return; }
+
+        btnCreate.disabled = true; setStatus('Инициализация (init)...');
+
+        try {
+            const initResp = await fetch(ATTACHMENTS_INIT, {
+                method:'POST',
+                headers:{ 'Authorization':'Bearer '+jwt, 'Content-Type':'application/json' },
+                body: JSON.stringify({ filename: file.name, content_type: file.type || 'application/octet-stream', size: file.size })
+            });
+            if(!initResp.ok){ const txt = await initResp.text(); throw new Error('init failed: '+initResp.status+' '+txt); }
+            const initJson = await initResp.json();
+            const attachmentId = initJson.attachment_id || initJson.id;
+            const uploadUrl = initJson.upload_url || initJson.presignedUrl || initJson.url;
+            const storageKey = initJson.storage_key || initJson.key;
+            if(!attachmentId || !uploadUrl || !storageKey) throw new Error('init response missing fields');
+
+            const itemId = attachmentId;
+            renderProgressItem(itemId, file.name);
+
+            await uploadFileToUrl(uploadUrl, file, (pct)=>{ updateProgress(itemId,pct); setStatus('Uploading '+pct+'%'); });
+
+            setStatus('Upload done. complete...');
+            const completeResp = await fetch(ATTACHMENTS_COMPLETE, {
+                method:'POST',
+                headers:{ 'Authorization':'Bearer '+jwt, 'Content-Type':'application/json' },
+                body: JSON.stringify({ attachment_id: attachmentId, size: file.size })
+            });
+            if(!completeResp.ok){ const txt = await completeResp.text(); throw new Error('complete failed: '+completeResp.status+' '+txt); }
+            const completeJson = await completeResp.json();
+            currentAttachment = { attachmentId: completeJson.attachment_id || completeJson.id, storageKey: completeJson.storage_key || completeJson.key, size: file.size, contentType: file.type };
+            markComplete(itemId); setStatus('Attachment VERIFIED. Можно создать материал.');
+            btnCreate.disabled = false;
+        } catch(err){ console.error(err); setStatus('Ошибка: '+err.message, true); btnCreate.disabled=true; }
+    });
+
+    btnCreate.addEventListener('click', async ()=>{
+        const jwt = getJwt(); if(!jwt){ setStatus('Введите JWT', true); return; }
+        if(!currentAttachment){ setStatus('Нет attachment', true); return; }
+        const title = titleEl.value.trim(); if(!title){ setStatus('Укажите title', true); return; }
+        const meta = parseMetadata(metadataEl.value.trim()); if(meta===null){ setStatus('metadata некорректный JSON', true); return; }
+        setStatus('Создаём материал...');
+        try {
+            const creating = { title:title, description:descEl.value.trim(), visibility:visibilityEl.value, metadata:meta, deleted:false, attachment_id: currentAttachment.attachmentId };
+            const resp = await fetch(MATERIALS_CREATE, { method:'POST', headers:{ 'Authorization':'Bearer '+jwt, 'Content-Type':'application/json' }, body:JSON.stringify(creating) });
+            if(!resp.ok){ const txt=await resp.text(); throw new Error('create failed: '+resp.status+' '+txt); }
+            const created = await resp.json();
+            setStatus('Material created: id=' + (created.id || created.material_id || created.materialId));
+            clearForm(); btnCreate.disabled = true; currentAttachment = null;
+        } catch(err){ console.error(err); setStatus('Ошибка при создании: '+err.message, true); }
+    });
+
+    async function getPresignedUrl(materialId) {
+        const jwt = getJwt();
+
+        const resp = await fetch(`${API_BASE}/${materialId}/url`, {
+            method: "GET",
+            headers: {
+                "Authorization": "Bearer " + jwt,
+                "X-Actor-Type": "STUDENT"
+            }
+        });
+
+        if (!resp.ok) {
+            throw new Error(await resp.text());
+        }
+
+        return await resp.json();
+    }
+
+    document.getElementById("btnGetUrl").onclick = async () => {
+        try {
+            const id = materialIdEl.value.trim();
+            const payload = await getPresignedUrl(id);
+            alert(payload.url);
+        } catch (e) {
+            alert(e.message);
+        }
+    };
+
+    document.getElementById("btnOpen").onclick = async () => {
+        try {
+            const id = materialIdEl.value.trim();
+            const payload = await getPresignedUrl(id);
+            window.open(payload.url, "_blank");
+        } catch (e) {
+            alert(e.message);
+        }
+    };
+
+    /* UI helpers (как ранее) */
+    function renderProgressItem(id, filename){ const el=document.createElement('div'); el.className='item'; el.id='item-'+id; el.innerHTML=`<div><b>${escapeHtml(filename)}</b> — <span id="status-${id}">UPLOADING</span></div><div class="progress"><div id="bar-${id}" class="bar"></div></div><div id="msg-${id}" class="small"></div>`; itemsEl.prepend(el); }
+    function updateProgress(id,pct){ const bar=document.getElementById('bar-'+id); const status=document.getElementById('status-'+id); if(bar) bar.style.width=pct+'%'; if(status) status.textContent='UPLOADING '+pct+'%'; }
+    function markComplete(id){ const status=document.getElementById('status-'+id); const msg=document.getElementById('msg-'+id); if(status) status.textContent='VERIFIED'; if(msg) msg.textContent='Attachment verified'; }
+    function clearForm(){ titleEl.value=''; descEl.value=''; metadataEl.value=''; fileInput.value=''; }
+    function escapeHtml(s){ if(!s) return ''; return s.replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+</script>
+</body>
+</html>

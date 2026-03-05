@@ -1,0 +1,23 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/extensions/0001-extensions.sql
+  - include:
+      file: db/changelog/weeklyAvailability/0001-create-weekly-availability.sql
+  - include:
+      file: db/changelog/availabilitySlot/0001-create-availability-slot.sql
+  - include:
+      file: db/changelog/slotInstance/0001-create-slot-instance.sql
+  - include:
+      file: db/changelog/booking/0001-create-booking.sql
+  - include:
+      file: db/changelog/weeklyTimeSlot/0001-create-weekly-time-slot.sql
+  - include:
+      file: db/changelog/studentReminder/0001-create-student-reminder.sql
+  - include:
+      file: db/changelog/outbox/0001-create-outbox-event.sql
+  - include:
+      file: db/changelog/audits/0001-create-audit-log.sql
+
+
+
+

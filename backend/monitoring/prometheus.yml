@@ -1,0 +1,49 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'auht'
+    metrics_path: /auth/actuator/prometheus
+    static_configs:
+      - targets: ['host.docker.internal:8090']
+  - job_name: 'tutor'
+    metrics_path: /tutor/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'student'
+    metrics_path: /student/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'schedule'
+    metrics_path: /schedule/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'chat'
+    metrics_path: /chat/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'material'
+    metrics_path: /material/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'review'
+    metrics_path: /review/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'notification'
+    metrics_path: /notification/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'support'
+    metrics_path: /support/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+  - job_name: 'video'
+    metrics_path: /video/actuator/prometheus
+    static_configs:
+      - targets: [ 'host.docker.internal:8090' ]
+
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance

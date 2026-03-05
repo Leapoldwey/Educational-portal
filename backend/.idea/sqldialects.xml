@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="SqlDialectMappings">
+    <file url="file://$PROJECT_DIR$/AggregateLogSerivce/src/main/resources/db/changelog/centralAudits/0001-create-credential-audit.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/ChatService/src/main/java/org/example/chatservice/repository/MessageRepository.java" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/NotificationService/src/main/resources/db/changelog/deliveryAttempts/0001-create-delivery_attempts.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/NotificationService/src/main/resources/db/changelog/notificationDeliverys/0001-create-notification_deliveries.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/NotificationService/src/main/resources/db/changelog/notificationPreferences/0001-create-notification_preferences.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/NotificationService/src/main/resources/db/changelog/notificationTemplates/0001-create-notification_template.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/NotificationService/src/main/resources/db/changelog/notifications/0001-create-notification.sql" dialect="PostgreSQL" />
+    <file url="file://$PROJECT_DIR$/VideoIntegrationService/src/main/resources/db/changelog/videoMeeting/0001-create-video-meeting.sql" dialect="PostgreSQL" />
+  </component>
+</project>

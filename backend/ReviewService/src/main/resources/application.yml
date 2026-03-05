@@ -1,0 +1,90 @@
+spring:
+  application:
+    name: review
+
+  config:
+    import: optional:file:ReviewService/.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_URL}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+    properties:
+      hibernate.hibernate.format_sql: true
+
+  kafka:
+    bootstrap-servers: ${BOOTSTRAP_SERVERS:localhost:9092}
+    streams:
+      application-id: outbox
+
+  cache:
+    type: redis
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password:
+
+  liquibase:
+    enabled: true
+    change-log: db/changelog/db.changelog-master.yml
+
+  security:
+    oauth2:
+      client:
+        registration:
+          auth:
+            client-id: review-service
+            client-secret: ${REVIEW_SERVICE_SECRET}
+            authorization-grant-type: client_credentials
+            scope: internal
+        provider:
+          auth:
+            token-uri: ${AUTH_SERVICE_URL:http://localhost:8080}/oauth2/token
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:http://localhost:8080}/.well-known/jwks.json
+
+  http:
+    codecs:
+      max-in-memory-size: 10MB
+
+management:
+  metrics:
+    enable:
+      cache.gets: true
+      cache.puts: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers,httptrace
+  server:
+    port: 8085
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+web:
+  client:
+    base-url:
+      tutor: ${WEB_CLIENT_BASE_TUTOR:http://localhost:8081}
+      student: ${WEB_CLIENT_BASE_STUDENT:http://localhost:8082}
+      booking: ${WEB_CLIENT_BASE_BOOKING:http://localhost:8083}
+    uri:
+      tutor: ${WEB_CLIENT_URI_TUTOR:/api/v1/tutors/by-user/{userId}}
+      student: ${WEB_CLIENT_URI_STUDENT:/api/v1/students/by-user/{userId}}
+      booking: ${WEB_CLIENT_URI_BOOKING:/api/v1/bookings/{id}}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOW_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+server:
+  port: 8085

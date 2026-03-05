@@ -1,0 +1,17 @@
+version: "3.8"
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":${S3_WEB_DOCKER_PORT}"
+    environment:
+      MINIO_ROOT_USER: ${S3_USERNAME}
+      MINIO_ROOT_PASSWORD: ${S3_PASSWORD}
+    ports:
+      - "${S3_API_PORT}:${S3_API_DOCKER_PORT}"
+      - "${S3_WEB_PORT}:${S3_WEB_DOCKER_PORT}"
+    volumes:
+      - minio_data:/data
+
+volumes:
+  minio_data:

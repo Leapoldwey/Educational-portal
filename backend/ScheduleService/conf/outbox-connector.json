@@ -1,0 +1,30 @@
+{
+  "name": "schedule_outbox",
+  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+  "database.hostname": "host.docker.internal",
+  "database.port": "${DB_PORT:5432}",
+  "database.user": "${DB_USER:postgres}",
+  "database.password": "${DB_PASSWORD:postgrroot}",
+  "database.dbname": "${DB_NAME:schedule_service}",
+  "database.server.name": "schedule_db_service",
+  "topic.prefix": "schedule_service",
+  "table.include.list": "public.outbox_events",
+  "plugin.name": "pgoutput",
+
+  "slot.name": "schedule_outbox_slot",
+  "publication.name": "dbz_publication",
+
+  "transforms": "outbox",
+  "transforms.outbox.type": "io.debezium.transforms.outbox.EventRouter",
+  "transforms.outbox.table.field.event.payload": "payload",
+  "transforms.outbox.table.field.event.key": "aggregate_id",
+  "transforms.outbox.route.by.field": "aggregate_type",
+  "transforms.outbox.route.topic.regex": "(.*)",
+  "transforms.outbox.route.topic.replacement": "$1.events",
+  "transforms.outbox.table.fields.additional.placement": "aggregate_id:header,event_type:header",
+
+  "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+  "key.converter.schemas.enable": "false",
+  "value.converter.schemas.enable": "false"
+}

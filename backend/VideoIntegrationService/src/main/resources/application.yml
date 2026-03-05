@@ -1,0 +1,80 @@
+spring:
+  application:
+    name: video
+
+  config:
+    import: optional:file:VideoIntegrationService/.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_URL}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password:
+    web:
+      pageable:
+        max-page-size: 100
+
+  cache:
+    type: redis
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate.hibernate.format_sql: true
+
+
+  liquibase:
+    enabled: false
+    change-log: db/changelog/db.changelog-master.yml
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:http://localhost:8080}/.well-known/jwks.json
+
+management:
+  metrics:
+    enable:
+      cache.gets: true
+      cache.puts: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers,httptrace
+  server:
+    port: 8088
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+
+web:
+  client:
+    base-url:
+      zoom-auth: ${WEB_CLIENT_BASE_ZOOM_AUTH:https://zoom.us}
+      zoom-api: ${WEB_CLIENT_BASE_ZOOM_API:https://api.zoom.us/v2}
+    uri:
+      zoom-auth: ${WEB_CLIENT_URI_ZOOM_AUTH:/oauth/token?grant_type=account_credentials&account_id=}
+      zoom-api: ${WEB_CLIENT_URI_ZOOM_API:/users/me/meetings}
+      delete-meeting: ${WEB_CLIENT_URI_ZOOM_DELETE_MEETING:/meetings/{id}}
+
+zoom:
+  account-id: ${ZOOM_ACCOUNT_ID}
+  client-id: ${ZOOM_CLIENT_ID}
+  client-secret: ${ZOOM_CLIENT_SECRET}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOW_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+server:
+  port: 8088

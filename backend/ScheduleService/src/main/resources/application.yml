@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: schedule
+
+  config:
+    import: optional:file:ScheduleService/.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_URL}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+    properties:
+      hibernate.hibernate.format_sql: true
+
+  cache:
+    type: redis
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      address: ${REDIS_ADDRESS:redis://127.0.0.1:6379}
+    web:
+      pageable:
+        max-page-size: 100
+
+  liquibase:
+    enabled: true
+    change-log: db/changelog/db.changelog-master.yml
+
+  security:
+    oauth2:
+      client:
+        registration:
+          auth:
+            client-id: schedule-service
+            client-secret: ${SCHEDULE_SERVICE_SECRET}
+            authorization-grant-type: client_credentials
+            scope: internal
+        provider:
+          auth:
+            token-uri: ${AUTH_SERVICE_URL:http://localhost:8080}/oauth2/token
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:http://localhost:8080}/.well-known/jwks.json
+  http:
+    codecs:
+      max-in-memory-size: 10MB
+
+management:
+  metrics:
+    enable:
+      cache.gets: true
+      cache.puts: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers,httptrace
+  server:
+    port: 8083
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+server:
+  port: 8083
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOW_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+web:
+  client:
+    base-url:
+      tutor: ${WEB_CLIENT_BASE_TUTOR:http://localhost:8081}
+      student: ${WEB_CLIENT_BASE_STUDENT:http://localhost:8082}
+      video: ${WEB_CLIENT_BASE_VIDEO:http://localhost:8088}
+    uri:
+      tutor: ${WEB_CLIENT_URI_TUTOR:/api/v1/tutors/by-user/{userId}}
+      student: ${WEB_CLIENT_URI_STUDENT:/api/v1/students/by-user/{userId}}
+      createVideo: ${WEB_CLIENT_URI_CREATE_VIDEO:/api/v1/internal/videos/meetings}
+      deleteVideo: ${WEB_CLIENT_URI_CREATE_VIDEO:/api/v1/internal/videos/meetings}
+
+slot-instance:
+  materialize-days: 30

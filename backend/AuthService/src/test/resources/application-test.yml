@@ -1,0 +1,4 @@
+
+
+jwt:
+  accessExpirationSeconds: 3600

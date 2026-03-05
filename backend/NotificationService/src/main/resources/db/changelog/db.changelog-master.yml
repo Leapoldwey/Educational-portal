@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/utils/0001-extensions.sql
+  - include:
+      file: db/changelog/notifications/0001-create-notification.sql
+  - include:
+      file: db/changelog/notificationPreferences/0001-create-notification_preferences.sql
+  - include:
+      file: db/changelog/notificationDeliverys/0001-create-notification_deliveries.sql
+  - include:
+      file: db/changelog/deliveryAttempts/0001-create-delivery_attempts.sql
+  - include:
+      file: db/changelog/auditLogs/0001-create-audit-log.sql
+  - include:
+      file: db/changelog/outboxEvents/0001-create-outbox-event.sql

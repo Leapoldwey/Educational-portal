@@ -1,0 +1,30 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/extensions/0001-extensions.sql
+
+  - include:
+      file: db/changelog/auditLogs/0001-create-audit-logs.sql
+
+  - include:
+      file: db/changelog/outbox/0001-create-outbox-event.sql
+
+  - include:
+      file: db/changelog/subjects/0001-create-subjects.sql
+
+  - include:
+      file: db/changelog/tutorProfiles/0001-create-tutor-profiles.sql
+
+  - include:
+      file: db/changelog/tutorCredentials/0001-create-tutor-credentials.sql
+
+  - include:
+      file: db/changelog/tutorExperiences/0001-create-tutor-experiences.sql
+
+  - include:
+      file: db/changelog/tutorSubjects/0001-create-tutor-subjects.sql
+
+  - include:
+      file: db/changelog/attachments/0001-create-attachments.sql
+
+  - include:
+      file: db/changelog/tutorEventsProcesseds/0001-create-processed-event.sql

@@ -1,0 +1,90 @@
+spring:
+  application:
+    admin: material
+
+  config:
+    import: optional:file:MaterialService/.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_URL}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+    properties:
+      hibernate.hibernate.format_sql: true
+
+  liquibase:
+    enabled: true
+    change-log: db/changelog/db.changelog-master.yml
+
+  security:
+    oauth2:
+      client:
+        registration:
+          auth:
+            client-id: material-service
+            client-secret: ${MATERIAL_SERVICE_SECRET}
+            authorization-grant-type: client_credentials
+            scope: internal
+        provider:
+          auth:
+            token-uri: ${AUTH_SERVICE_URL:http://localhost:8080}/oauth2/token
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:http://localhost:8080}/.well-known/jwks.json
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password:
+    web:
+      pageable:
+        max-page-size: 100
+
+  http:
+    codecs:
+      max-in-memory-size: 10MB
+
+management:
+  metrics:
+    enable:
+      cache.gets: true
+      cache.puts: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers,httptrace
+  server:
+    port: 8086
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+web:
+  client:
+    base-url:
+      tutor: ${WEB_CLIENT_BASE_TUTOR:http://localhost:8081}
+      student: ${WEB_CLIENT_BASE_STUDENT:http://localhost:8082}
+    uri:
+      tutor: ${WEB_CLIENT_URI_TUTOR:/api/v1/tutors/by-user/{userId}}
+      student: ${WEB_CLIENT_URI_STUDENT:/api/v1/students/by-user/{userId}}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOW_ORIGINS:http://localhost:5173,http://localhost:3000,http://localhost:9000}
+
+server:
+  port: 8086
+
+s3:
+  endpoint: ${ENDPOINT}
+  access-key: ${ACCESS-KEY}
+  secret-key: ${SECRET-KEY}
+  bucket-name: ${BUCKET-NAME}
+  region: ${REGION}

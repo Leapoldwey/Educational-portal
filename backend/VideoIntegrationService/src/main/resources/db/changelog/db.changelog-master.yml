@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/extensions/0001-extensions.sql
+  - include:
+      file: db/changelog/videoMeeting/0001-create-video-meeting.sql
+  - include:
+      file: db/changelog/audits/0001-create-audit-log.sql
+  - include:
+      file: db/changelog/outbox/0001-create-outbox-event.sql

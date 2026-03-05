@@ -1,0 +1,395 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8"/>
+    <title>WS STOMP test with Attachments</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        body { font-family: Arial; padding: 12px; }
+        input, button, select { margin: 6px 0; padding: 6px; width: 100%; box-sizing: border-box; }
+        #log { border: 1px solid #ddd; height: 250px; overflow: auto; padding: 6px; background: #f9f9f9; }
+        .row { display:flex; gap:8px; }
+        .row button { flex:1; }
+        .attachments { margin-top:8px; }
+        .att { padding:6px; border:1px solid #eee; margin-bottom:6px; display:flex; justify-content:space-between; gap:8px; }
+        .att .meta { flex:1; }
+        .small { font-size:12px; color:#666; }
+    </style>
+</head>
+<body>
+<h3>STOMP WebSocket test + Attachments</h3>
+
+<label>WebSocket URL (SockJS):</label>
+<input id="wsUrl" value="http://localhost:8084/ws"/>
+
+<label>JWT token:</label>
+<input id="token" placeholder="Bearer token"/>
+
+<button id="btnConnect">Connect</button>
+<button id="btnDisconnect" disabled>Disconnect</button>
+
+<hr/>
+
+<label>Conversation ID (to join):</label>
+<input id="convId" placeholder="UUID of conversation"/>
+<div class="row">
+    <button id="btnJoinConv" disabled>Join conversation</button>
+    <button id="btnLeaveConv" disabled>Leave conversation</button>
+</div>
+
+<label>Message text:</label>
+<input id="messageText" placeholder="Type message..."/>
+
+<div class="row">
+    <button id="btnSend" disabled>Send message</button>
+    <button id="btnSendRead" disabled>Send Read</button>
+</div>
+
+<div class="row">
+    <button id="btnTypingStart" disabled>Typing Start</button>
+    <button id="btnTypingStop" disabled>Typing Stop</button>
+</div>
+
+<hr/>
+<h4>Attachments</h4>
+<input type="file" id="fileInput"/>
+<div class="row">
+    <button id="btnAttach" disabled>Attach (choose file first)</button>
+    <button id="btnUpload" disabled>Upload to S3</button>
+</div>
+<div id="attachmentsList" class="attachments"></div>
+
+<hr/>
+<h4>Log</h4>
+<div id="log"></div>
+
+<script>
+
+    const INIT_ENDPOINT_TEMPLATE = '/api/v1/chats/{convId}/attachments/init';
+    const COMPLETE_ENDPOINT_TEMPLATE = '/api/v1/chats/{convId}/attachments/complete';
+    const AUTH_HEADER = 'Authorization'; // обычно "Authorization"
+
+    // ------------------------------------------------------------------
+    // UI / STOMP
+    // ------------------------------------------------------------------
+    let client = null;
+    let connected = false;
+    let jwtToken = null;
+    const subscriptions = new Map();
+    const attachments = new Map(); // attachmentId -> {id, filename, size, status, storageKey}
+    const logEl = document.getElementById('log');
+
+    function log(...args) {
+        const s = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+        const p = document.createElement('div');
+        p.textContent = (new Date()).toLocaleTimeString() + '  ' + s;
+        logEl.appendChild(p);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setConnectedState(isConnected) {
+        connected = isConnected;
+        document.getElementById('btnDisconnect').disabled = !isConnected;
+        document.getElementById('btnJoinConv').disabled = !isConnected;
+        document.getElementById('btnAttach').disabled = !isConnected;
+        // enable other controls later when joined
+    }
+
+    document.getElementById('btnConnect').addEventListener('click', () => {
+        const url = document.getElementById('wsUrl').value.trim();
+        jwtToken = document.getElementById('token').value.trim();
+        if (!url) { alert('Введите URL'); return; }
+        if (!jwtToken) { alert('Введите token'); return; }
+
+        const socket = new SockJS(url);
+        client = Stomp.over(socket);
+        client.debug = null;
+
+        client.connect({ Authorization: 'Bearer ' + jwtToken }, frame => {
+            setConnectedState(true);
+            log('Connected:', frame && frame.headers ? (frame.headers['user-name'] || frame.headers['login'] || frame.headers['user']) : frame);
+
+            // subscribe to user notifications
+            try {
+                client.subscribe('/user/queue/notifications', msg => {
+                    try { log('NOTIF:', JSON.parse(msg.body)); } catch (e) { log('NOTIF:', msg.body); }
+                });
+                client.subscribe('/user/queue/ack', msg => {
+                    try { log('ACK:', JSON.parse(msg.body)); } catch (e) { log('ACK:', msg.body); }
+                });
+            } catch (e) {
+                log('subscribe error', e);
+            }
+        }, error => {
+            setConnectedState(false);
+            log('STOMP connect error:', error);
+            alert('Connect error: see console/log');
+        });
+    });
+
+    document.getElementById('btnDisconnect').addEventListener('click', () => {
+        if (client && connected) {
+            subscriptions.forEach((sub, conv) => { try { sub.unsubscribe(); } catch(e){} });
+            subscriptions.clear();
+            document.getElementById('btnLeaveConv').disabled = true;
+            client.disconnect(() => { setConnectedState(false); log('Disconnected'); });
+        }
+    });
+
+    document.getElementById('btnJoinConv').addEventListener('click', () => {
+        const convId = document.getElementById('convId').value.trim();
+        if (!convId) { alert('Введите convId'); return; }
+        if (!client || !connected) { alert('Not connected'); return; }
+        if (subscriptions.has(convId)) { alert('Уже подписаны'); return; }
+
+        const sub = client.subscribe('/topic/conversation.' + convId, msg => {
+            try { log('CHAT:', JSON.parse(msg.body)); } catch(e) { log('CHAT:', msg.body); }
+        });
+        subscriptions.set(convId, sub);
+        document.getElementById('btnLeaveConv').disabled = false;
+        document.getElementById('btnSend').disabled = false;
+        document.getElementById('btnSendRead').disabled = false;
+        document.getElementById('btnTypingStart').disabled = false;
+        document.getElementById('btnTypingStop').disabled = false;
+        log('Joined conv', convId);
+    });
+
+    document.getElementById('btnLeaveConv').addEventListener('click', () => {
+        const convId = document.getElementById('convId').value.trim();
+        const sub = subscriptions.get(convId);
+        if (sub) { try { sub.unsubscribe(); } catch (e) {} subscriptions.delete(convId); log('Left conv', convId); }
+        if (subscriptions.size === 0) {
+            document.getElementById('btnSend').disabled = true;
+            document.getElementById('btnSendRead').disabled = true;
+            document.getElementById('btnTypingStart').disabled = true;
+            document.getElementById('btnTypingStop').disabled = true;
+            document.getElementById('btnLeaveConv').disabled = true;
+        }
+    });
+
+    document.getElementById('btnSend').addEventListener('click', () => {
+        if (!client || !connected) { alert('Not connected'); return; }
+        const convId = document.getElementById('convId').value.trim();
+        if (!convId) { alert('Введите convId'); return; }
+        const content = document.getElementById('messageText').value || ('Hello ' + Date.now());
+
+        // соберём attachmentIds из attachments map, которые относятся к текущему conv и status VERIFIED or PENDING (по логике)
+        const attachmentKeys = [];
+        for (const [id, a] of attachments) {
+            if (a.convId === convId && (a.status === 'VERIFIED' || a.status === 'PENDING')) {
+                attachmentKeys.push(id);
+            }
+        }
+
+        const payload = {
+            conversation_id: convId,
+            content: content,
+            temp_id: 't-' + Date.now(),
+            attachment_keys: attachmentKeys,
+            attachment_ids: attachmentKeys
+        };
+
+        client.send('/app/chat.sendMessage', {}, JSON.stringify(payload));
+        log('Sent:', payload);
+    });
+
+    // typing + read same as before
+    document.getElementById('btnTypingStart').addEventListener('click', () => {
+        if (!client || !connected) { alert('Not connected'); return; }
+        const convId = document.getElementById('convId').value.trim();
+        client.send('/app/chat.typing', {}, JSON.stringify({ convId: convId, typing: true }));
+        log('Sent typing start');
+    });
+    document.getElementById('btnTypingStop').addEventListener('click', () => {
+        const convId = document.getElementById('convId').value.trim();
+        client.send('/app/chat.typing', {}, JSON.stringify({ convId: convId, typing: false }));
+        log('Sent typing stop');
+    });
+    document.getElementById('btnSendRead').addEventListener('click', () => {
+        const convId = document.getElementById('convId').value.trim();
+        const messageId = prompt('Enter messageId to mark as read (UUID):');
+        if (!messageId) return;
+        client.send('/app/chat.read', {}, JSON.stringify({ convId: convId, messageId: messageId }));
+        log('Sent read receipt');
+    });
+
+    // ------------------------------------------------------------------
+    // Attachments UI and logic
+    // ------------------------------------------------------------------
+    const fileInput = document.getElementById('fileInput');
+    const btnAttach = document.getElementById('btnAttach');
+    const btnUpload = document.getElementById('btnUpload');
+    const attachmentsList = document.getElementById('attachmentsList');
+
+    let selectedFile = null;
+    fileInput.addEventListener('change', (e) => {
+        selectedFile = e.target.files && e.target.files[0];
+        btnAttach.disabled = !selectedFile || !connected;
+        btnUpload.disabled = !selectedFile || !connected;
+    });
+
+    document.getElementById('btnAttach').addEventListener('click', () => {
+        if (!selectedFile) { alert('Выберите файл'); return; }
+        // просто показать в preview (без загрузки)
+        const tempId = 'c-' + Date.now();
+        const meta = { id: null, tempId, filename: selectedFile.name, size: selectedFile.size, status: 'READY_TO_UPLOAD', convId: document.getElementById('convId').value.trim() };
+        renderAttachmentPreview(tempId, meta);
+    });
+
+    document.getElementById('btnUpload').addEventListener('click', async () => {
+        if (!selectedFile) { alert('Выберите файл'); return; }
+        const convId = document.getElementById('convId').value.trim();
+        if (!convId) { alert('Введите convId'); return; }
+
+        try {
+            const initUrl = `/api/v1/chats/${encodeURIComponent(convId)}/attachments/init`;
+            const initResp = await fetch(initUrl, {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer ' + jwtToken,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    filename: selectedFile.name,
+                    content_type: selectedFile.type, // или contentType — как в DTO
+                    size: selectedFile.size
+                })
+            });
+
+            if (!initResp.ok) {
+                const text = await initResp.text();
+                throw new Error('init failed: ' + initResp.status + ' ' + text);
+            }
+
+            const init = await initResp.json();
+            const attachmentId = init.attachment_id || init.attachmentId || init.id;
+            const uploadUrl = init.upload_url || init.uploadUrl || init.presignedUrl || init.url;
+            const storageKey = init.storage_key || init.storageKey || init.key;
+            if (!attachmentId || !uploadUrl) {
+                throw new Error('init response missing required fields: ' + JSON.stringify(init));
+            }
+
+            // 1) показать в UI как UPLOADING
+            attachments.set(attachmentId, {
+                id: attachmentId,
+                filename: selectedFile.name,
+                size: selectedFile.size,
+                status: 'UPLOADING',
+                storageKey: storageKey,
+                convId: convId
+            });
+            renderAllAttachments();
+
+            // 2) загрузить в S3 (PUT по presigned URL)
+            await uploadFileToUrl(uploadUrl, selectedFile, (percent) => updateAttachmentProgress(attachmentId, percent));
+
+            // 3) подтвердить загрузку на бекенде
+            const completeUrl = `/api/v1/chats/${encodeURIComponent(convId)}/attachments/complete`;
+            const completeResp = await fetch(completeUrl, {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer ' + jwtToken,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    attachment_id: attachmentId,
+                    size: selectedFile.size
+                })
+            });
+
+            if (!completeResp.ok) {
+                const text = await completeResp.text();
+                throw new Error('complete failed: ' + completeResp.status + ' ' + text);
+            }
+            const complete = await completeResp.json();
+            log('Complete OK:', complete);
+
+            // 4) пометить как готовый для отправки в чат
+            attachments.set(attachmentId, {
+                id: attachmentId,
+                filename: selectedFile.name,
+                size: selectedFile.size,
+                status: 'VERIFIED',
+                storageKey: storageKey,
+                convId: convId
+            });
+            renderAllAttachments();
+            log('Upload complete, attachmentId =', attachmentId);
+        } catch (err) {
+            log('Upload error:', err);
+            alert('Upload error: ' + err.message);
+        } finally {
+            fileInput.value = '';
+            selectedFile = null;
+            btnAttach.disabled = true;
+            btnUpload.disabled = true;
+        }
+    });
+
+
+    function renderAttachmentPreview(tempId, meta) {
+        const div = document.createElement('div');
+        div.className = 'att';
+        div.id = 'att-' + tempId;
+        div.innerHTML = `<div class="meta"><strong>${meta.filename}</strong><div class="small">size: ${meta.size}</div></div>
+                   <div><button data-temp="${tempId}">Remove</button></div>`;
+        attachmentsList.prepend(div);
+        div.querySelector('button').addEventListener('click', () => { div.remove(); });
+    }
+
+    function renderAllAttachments() {
+        attachmentsList.innerHTML = '';
+        for (const [id, a] of attachments) {
+            const div = document.createElement('div');
+            div.className = 'att';
+            div.id = 'att-' + id;
+            div.innerHTML = `<div class="meta"><strong>${a.filename}</strong>
+                     <div class="small">status: ${a.status} | size: ${a.size}</div>
+                     </div>
+                    <div>
+                      ${a.status === 'UPLOADING' ? '<span class="small">uploading...</span>' : ''}
+                      <button data-id="${id}">Remove</button>
+                    </div>`;
+            attachmentsList.appendChild(div);
+            div.querySelector('button').addEventListener('click', () => {
+                attachments.delete(id);
+                renderAllAttachments();
+            });
+        }
+    }
+
+    function updateAttachmentProgress(id, percent) {
+        const el = document.getElementById('att-' + id);
+        if (!el) return;
+        const small = el.querySelector('.small');
+        if (small) small.textContent = `status: UPLOADING | ${Math.round(percent)}%`;
+    }
+
+    // upload via XHR to track progress (PUT)
+    function uploadFileToUrl(url, file, onProgress) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('PUT', url);
+            xhr.setRequestHeader('Content-Type', file.type);
+            xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total * 100); };
+            xhr.onload = () => {
+                if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
+                else reject(new Error('S3 upload failed: ' + xhr.status + ' ' + xhr.responseText));
+            };
+            xhr.onerror = () => reject(new Error('S3 upload error'));
+            xhr.send(file);
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Helpful: enable "Join conversation" when connected
+    // ------------------------------------------------------------------
+    setInterval(() => {
+        document.getElementById('btnJoinConv').disabled = !connected;
+        document.getElementById('btnAttach').disabled = !connected || !document.getElementById('fileInput').files.length;
+        document.getElementById('btnUpload').disabled = !connected || !document.getElementById('fileInput').files.length;
+    }, 300);
+</script>
+</body>
+</html>

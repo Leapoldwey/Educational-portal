@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/extensions/0001-extensions.sql
+  - include:
+      file: db/changelog/conversations/0001-create-conversation.sql
+  - include:
+      file: db/changelog/conversationParticipants/0001-create-conversation-participant.sql
+  - include:
+      file: db/changelog/messages/0001-create-messages.sql
+  - include:
+      file: db/changelog/messageStatus/0001-create-message-status.sql
+  - include:
+      file: db/changelog/auditLogs/0001-create-audit-logs.sql
+  - include:
+      file: db/changelog/outbox/0001-create-outbox-event.sql

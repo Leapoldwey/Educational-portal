@@ -1,0 +1,126 @@
+spring:
+  application:
+    name: notification-service
+  config:
+    import: optional:file:NotificationService/.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_URL}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate.hibernate.format_sql: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password:
+
+  kafka:
+    bootstrap-servers: ${BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      retries: 5
+      properties:
+        retries: 5
+    consumer:
+      enable-auto-commit: true
+
+  liquibase:
+    enabled: false
+#    change-log: db/changelog/db.changelog-master.yml
+
+  security:
+    oauth2:
+      client:
+        registration:
+          auth:
+            client-id: notification-service
+            client-secret: ${NOTIFICATION_SERVICE_SECRET}
+            authorization-grant-type: client_credentials
+            scope: internal
+        provider:
+          auth:
+            token-uri: ${AUTH_SERVICE_URL:http://localhost:8080}/oauth2/token
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:http://localhost:8080}/.well-known/jwks.json
+
+  mail:
+    protocol: smtp
+    host: smtp.yandex.ru
+    port: 465
+    username: ${MAIL-USERNAME}
+    password: ${MAIL-PASSWORD}
+    ssl:
+      enabled: true
+
+  http:
+    codecs:
+      max-in-memory-size: 10MB
+
+management:
+  metrics:
+    enable:
+      cache.gets: true
+      cache.puts: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers,httptrace
+  server:
+    port: 8087
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+web:
+  client:
+    base-url:
+      frontend: ${WEB_CLIENT_BASE_FRONTEND:http://localhost:5173}
+      auth: ${WEB_CLIENT_BASE_AUTH:http://localhost:8080}
+      tutor: ${WEB_CLIENT_BASE_TUTOR:http://localhost:8081}
+      student: ${WEB_CLIENT_BASE_STUDENT:http://localhost:8082}
+      schedule: ${WEB_CLIENT_BASE_SCHEDULE:http://localhost:8083}
+      chat: ${WEB_CLIENT_BASE_CHAT:http://localhost:8084}
+      review: ${WEB_CLIENT_BASE_REVIEW:http://localhost:8085}
+      material: ${WEB_CLIENT_BASE_MATERIAL:http://localhost:8086}
+    uri:
+      user-id-by-tutor: ${WEB_CLIENT_URI_USER_BY_TUTOR:/api/v1/tutors/{id}/internal}
+      user: ${WEB_CLIENT_URI_USER:/api/v1/users/email/{id}}
+      student: ${WEB_CLIENT_URI_STUDENT:/api/v1/students/{id}}
+
+handle:
+  uri:
+    review-by-id: ${HANDLE_URI_REVIEW_BY_ID:/api/v1/reviews/}
+    login: ${HANDLE_URI_LOGIN:/login}
+    register: ${HANDLE_URI_REGISTER:/register}
+    confirm: ${HANDLE_URI_CONFIRM:/api/v1/auth/confirm}
+    my-profile: ${HANDLE_URI_MY_PROFILE:/profile}
+    tutor-profile: ${HANDLE_URI_TUTOR_PROFILE:/profile}
+    student-profile: ${HANDLE_URI_STUDENT_PROFILE:/profile}
+    bookings: ${HANDLE_URI_BOOKINGS:/profile}
+    messages: ${HANDLE_URI_MESSAGES:/chat}
+    conversations: ${HANDLE_URI_CONVERSATION:/chat}
+    materials: ${HANDLE_URI_MATERIALS:/profile}
+
+retry:
+  max-attempts: 5
+
+kafka:
+  topics:
+    ws-notification: ws.notifications
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOW_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+server:
+  port: 8087

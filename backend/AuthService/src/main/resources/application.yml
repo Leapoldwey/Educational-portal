@@ -1,0 +1,79 @@
+spring:
+  application:
+    name: auth
+
+  config:
+    import: optional:file:AuthService/.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_URL}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+    properties:
+      hibernate.hibernate.format_sql: true
+
+  liquibase:
+    enabled: true
+    change-log: db/changelog/db.changelog-master.yml
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWK_SET_URI:http://localhost:8080}/.well-known/jwks.json
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: 6379
+      password:
+    web:
+      pageable:
+        max-page-size: 100
+
+app:
+  tokens:
+    secret: ${APP_TOKENS_SECRET}
+    cleanup:
+      cron: 0 0 * * * *
+      grace-minutes: 10
+  outbox:
+    retention-days: 7
+    cleanup:
+      cron: "0 0 2 * * *"
+  cors:
+    allowed-origins: ${CORS_ALLOW_ORIGINS:http://localhost:5173,http://localhost:3000}
+
+management:
+  metrics:
+    enable:
+      cache.gets: true
+      cache.puts: true
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,loggers,httptrace
+  server:
+    port: 8080
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+keys:
+  list: notification,jwt
+  notification:
+    keyId: "notification"
+  jwt:
+    keyId: "jwt"
+
+jwt:
+    accessExpirationSeconds: 900
+    refreshExpirationSeconds: 86400
+
+server:
+  port: 8080

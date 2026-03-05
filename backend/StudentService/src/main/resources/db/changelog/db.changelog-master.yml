@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - include:
+      file: db/changelog/extensions/0001-extensions.sql
+
+  - include:
+      file: db/changelog/studentProfiles/0001-create-student-profiles.sql
+
+  - include:
+      file: db/changelog/studentPreferences/0001-create-student-preferences.sql
+
+  - include:
+      file: db/changelog/outbox/0001-create-outbox-event.sql
+
+  - include:
+      file: db/changelog/auditLogs/0001-create-audit-logs.sql
+
+

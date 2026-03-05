@@ -1,0 +1,211 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8"/>
+    <title>WS STOMP test</title>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        body { font-family: Arial; padding: 12px; }
+        input, button { margin: 6px 0; padding: 6px; width: 100%; box-sizing: border-box; }
+        #log { border: 1px solid #ddd; height: 300px; overflow: auto; padding: 6px; background: #f9f9f9; }
+        .row { display:flex; gap:8px; }
+        .row button { flex:1; }
+    </style>
+</head>
+<body>
+<h3>STOMP WebSocket test</h3>
+
+<label>WebSocket URL (SockJS):</label>
+<input id="wsUrl" value="http://localhost:8084/ws"/>
+
+<label>JWT token:</label>
+<input id="token" placeholder="Bearer token"/>
+
+<button id="btnConnect">Connect</button>
+<button id="btnDisconnect" disabled>Disconnect</button>
+
+<hr/>
+
+<label>Conversation ID (to join):</label>
+<input id="convId" placeholder="UUID of conversation"/>
+<div class="row">
+    <button id="btnJoinConv" disabled>Join conversation</button>
+    <button id="btnLeaveConv" disabled>Leave conversation</button>
+</div>
+
+<label>Message text:</label>
+<input id="messageText" placeholder="Type message..."/>
+
+<div class="row">
+    <button id="btnSend" disabled>Send message</button>
+    <button id="btnSendRead" disabled>Send Read</button>
+</div>
+
+<div class="row">
+    <button id="btnTypingStart" disabled>Typing Start</button>
+    <button id="btnTypingStop" disabled>Typing Stop</button>
+</div>
+
+<h4>Log</h4>
+<div id="log"></div>
+
+<script>
+    let client = null;
+    let jwtToken = null;
+    let connected = false;
+    const subscriptions = new Map(); // convId -> subscription
+    const logEl = document.getElementById('log');
+
+    function log(...args) {
+        const s = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+        const p = document.createElement('div');
+        p.textContent = (new Date()).toLocaleTimeString() + '  ' + s;
+        logEl.appendChild(p);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    // helper to enable/disable chat controls depending on connection and subscription
+    function setConnectedState(isConnected) {
+        connected = isConnected;
+        document.getElementById('btnDisconnect').disabled = !isConnected;
+        document.getElementById('btnJoinConv').disabled = !isConnected;
+        document.getElementById('btnSend').disabled = true; // enabled when joined
+        document.getElementById('btnSendRead').disabled = true;
+        document.getElementById('btnTypingStart').disabled = true;
+        document.getElementById('btnTypingStop').disabled = true;
+    }
+
+    document.getElementById('btnConnect').addEventListener('click', () => {
+        const url = document.getElementById('wsUrl').value.trim();
+        jwtToken = document.getElementById('token').value.trim();
+
+        if (!url) { alert('Введите URL'); return; }
+        if (!jwtToken) { alert('Введите token'); return; }
+
+        // create SockJS + STOMP client
+        const socket = new SockJS(url);
+        client = Stomp.over(socket);
+        client.debug = null;
+
+        client.connect(
+            { Authorization: 'Bearer ' + jwtToken },
+            frame => {
+                setConnectedState(true);
+                log('Connected:', frame && frame.headers ? (frame.headers['user-name'] || frame.headers['login'] || frame.headers['user']) : frame);
+
+                // subscribe to user notifications (global)
+                client.subscribe('/user/queue/notifications', msg => {
+                    try { log('NOTIF:', JSON.parse(msg.body)); } catch (e) { log('NOTIF:', msg.body); }
+                });
+
+                // subscribe to per-user ack queue (optional)
+                client.subscribe('/user/queue/ack', msg => {
+                    try { log('ACK:', JSON.parse(msg.body)); } catch (e) { log('ACK:', msg.body); }
+                });
+            },
+            error => {
+                setConnectedState(false);
+                log('STOMP connect error:', error);
+                alert('Connect error: see console/log');
+            }
+        );
+    });
+
+    document.getElementById('btnDisconnect').addEventListener('click', () => {
+        if (client && connected) {
+            try {
+                // unsubscribe all conv subscriptions
+                subscriptions.forEach((sub, conv) => {
+                    try { sub.unsubscribe(); } catch (e) { /* ignore */ }
+                });
+                subscriptions.clear();
+                document.getElementById('btnLeaveConv').disabled = true;
+                client.disconnect(() => {
+                    setConnectedState(false);
+                    log('Disconnected');
+                });
+            } catch (e) {
+                log('Disconnect error', e);
+            }
+        }
+    });
+
+    document.getElementById('btnJoinConv').addEventListener('click', () => {
+        const convId = document.getElementById('convId').value.trim();
+        if (!convId) { alert('Введите convId'); return; }
+        if (!client || !connected) { alert('Not connected'); return; }
+        if (subscriptions.has(convId)) { alert('Уже подписаны'); return; }
+
+        const sub = client.subscribe('/topic/conversation.' + convId, msg => {
+            try { log('CHAT:', JSON.parse(msg.body)); } catch (e) { log('CHAT:', msg.body); }
+        });
+        subscriptions.set(convId, sub);
+        document.getElementById('btnLeaveConv').disabled = false;
+        // enable send/typing/read buttons for this conversation
+        document.getElementById('btnSend').disabled = false;
+        document.getElementById('btnSendRead').disabled = false;
+        document.getElementById('btnTypingStart').disabled = false;
+        document.getElementById('btnTypingStop').disabled = false;
+        log('Joined conv', convId);
+    });
+
+    document.getElementById('btnLeaveConv').addEventListener('click', () => {
+        const convId = document.getElementById('convId').value.trim();
+        const sub = subscriptions.get(convId);
+        if (sub) {
+            try { sub.unsubscribe(); } catch (e) { /* ignore */ }
+            subscriptions.delete(convId);
+            log('Left conv', convId);
+        }
+        // if no subscriptions left - disable per-conv controls
+        if (subscriptions.size === 0) {
+            document.getElementById('btnSend').disabled = true;
+            document.getElementById('btnSendRead').disabled = true;
+            document.getElementById('btnTypingStart').disabled = true;
+            document.getElementById('btnTypingStop').disabled = true;
+            document.getElementById('btnLeaveConv').disabled = true;
+        }
+    });
+
+    document.getElementById('btnSend').addEventListener('click', () => {
+        if (!client || !connected) { alert('Not connected'); return; }
+        const convId = document.getElementById('convId').value.trim();
+        if (!convId) { alert('Введите convId (join conversation first)'); return; }
+        const content = document.getElementById('messageText').value || ('Hello ' + Date.now());
+        const payload = { conversationId: convId, content: content, tempId: 't-' + Date.now(), attachmentKeys: [] };
+        // you don't need to add Authorization header here if CONNECT already provided it,
+        // but some backends expect it on SEND frames — include if required:
+        client.send('/app/chat.sendMessage', {}, JSON.stringify(payload));
+        log('Sent:', payload);
+    });
+
+    document.getElementById('btnTypingStart').addEventListener('click', () => {
+        if (!client || !connected) { alert('Not connected'); return; }
+        const convId = document.getElementById('convId').value.trim();
+        const payload = { conversationId: convId, typing: true };
+        client.send('/app/chat.typing', {}, JSON.stringify(payload));
+        log('Sent typing start', payload);
+    });
+
+    document.getElementById('btnTypingStop').addEventListener('click', () => {
+        if (!client || !connected) { alert('Not connected'); return; }
+        const convId = document.getElementById('convId').value.trim();
+        const payload = { conversationId: convId, typing: false };
+        client.send('/app/chat.typing', {}, JSON.stringify(payload));
+        log('Sent typing stop', payload);
+    });
+
+    document.getElementById('btnSendRead').addEventListener('click', () => {
+        if (!client || !connected) { alert('Not connected'); return; }
+        const convId = document.getElementById('convId').value.trim();
+        const messageId = prompt('Enter messageId to mark as read (UUID):');
+        if (!messageId) return;
+        const payload = { conversationId: convId, messageId: messageId };
+        client.send('/app/chat.read', {}, JSON.stringify(payload));
+        log('Sent read receipt', payload);
+    });
+
+</script>
+</body>
+</html>
